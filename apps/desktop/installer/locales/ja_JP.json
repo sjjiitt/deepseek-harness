@@ -35,7 +35,19 @@
     "INSTALLER_EXTRACT_COPIED": "エラーの詳細をクリップボードにコピーしました。",
     "INSTALLER_WINDOWS_VERSION": "DeepSeek Harness には 64 ビット版 Windows 10 以降が必要です。このバージョンの Windows では実行できません。",
     "INSTALLER_VC_RUNTIME": "Office ファイルのプレビューなどのシステム機能には Microsoft Visual C++ 2015-2022 再頒布可能パッケージが必要ですが、このコンピューターにはインストールされていません。今すぐインストールしますか?",
-    "INSTALLER_VC_RUNTIME_FAILED": "Microsoft Visual C++ 2015-2022 再頒布可能パッケージをインストールできませんでした。管理者としてインストールフォルダーの resources\\vc_redist.x64.exe を実行し、DeepSeek Harness を再起動してください。"
+    "INSTALLER_VC_RUNTIME_FAILED": "Microsoft Visual C++ 2015-2022 再頒布可能パッケージをインストールできませんでした。管理者としてインストールフォルダーの resources\\vc_redist.x64.exe を実行し、DeepSeek Harness を再起動してください。",
+    "INSTALLER_UNINSTALL_OWNER": "DeepSeek Harness が複数の場所にインストールされています",
+    "INSTALLER_UNINSTALL_REGISTRATION": "一部の項目を削除できませんでした。詳細はレポートを保存して確認できます。",
+    "INSTALLER_UNINSTALL_REGISTERED": "登録されているインストール先：",
+    "INSTALLER_UNINSTALL_SCOPE": "続行すると、次のフォルダーと、それを参照するコマンド、ショートカット、登録情報を削除します：",
+    "INSTALLER_UNINSTALL_CONTINUE": "アンインストール先の削除を続行",
+    "INSTALLER_UNINSTALL_SAVE": "削除レポートを保存…",
+    "INSTALLER_UNINSTALL_SAVE_FAILED": "レポートを保存できませんでした。別の保存先を選んでください。",
+    "INSTALLER_UNINSTALL_INCOMPLETE": "アンインストールは完了していません",
+    "INSTALLER_UNINSTALL_UNSAFE": "削除範囲を確認できないため、削除を開始しませんでした。",
+    "INSTALLER_UNINSTALL_UNKNOWN": "削除処理の完全な結果が得られないため、後続の処理を停止しました。",
+    "INSTALLER_UNINSTALL_BLOCKED": "このファイルを削除できません。使用している可能性のあるプログラムを閉じ、アクセス権を確認して再試行してください。",
+    "INSTALLER_UNINSTALL_COMPLETE": "アンインストールが完了しました"
   },
   "uninstaller": {
     "welcome": "アンインストール ウィザードへようこそ",

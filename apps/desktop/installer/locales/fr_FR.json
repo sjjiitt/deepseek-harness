@@ -35,7 +35,19 @@
     "INSTALLER_EXTRACT_COPIED": "Les détails de l'erreur ont été copiés dans le presse-papiers.",
     "INSTALLER_WINDOWS_VERSION": "DeepSeek Harness nécessite Windows 10 64 bits ou une version ultérieure. Cette version de Windows ne peut pas l'exécuter.",
     "INSTALLER_VC_RUNTIME": "L'aperçu des fichiers Office et d'autres fonctions système nécessitent Microsoft Visual C++ 2015-2022 Redistributable, absent de cet ordinateur. L'installer maintenant ?",
-    "INSTALLER_VC_RUNTIME_FAILED": "Microsoft Visual C++ 2015-2022 Redistributable n'a pas été installé. Exécutez resources\\vc_redist.x64.exe du dossier d'installation en tant qu'administrateur, puis redémarrez DeepSeek Harness."
+    "INSTALLER_VC_RUNTIME_FAILED": "Microsoft Visual C++ 2015-2022 Redistributable n'a pas été installé. Exécutez resources\\vc_redist.x64.exe du dossier d'installation en tant qu'administrateur, puis redémarrez DeepSeek Harness.",
+    "INSTALLER_UNINSTALL_OWNER": "DeepSeek Harness est installé à plusieurs emplacements",
+    "INSTALLER_UNINSTALL_REGISTRATION": "Certains éléments n’ont pas pu être nettoyés. Enregistrez le rapport pour consulter les détails.",
+    "INSTALLER_UNINSTALL_REGISTERED": "Emplacement enregistré :",
+    "INSTALLER_UNINSTALL_SCOPE": "Ce dossier et les commandes, raccourcis et inscriptions qui y renvoient seront supprimés :",
+    "INSTALLER_UNINSTALL_CONTINUE": "Continuer le nettoyage du dossier de désinstallation",
+    "INSTALLER_UNINSTALL_SAVE": "Enregistrer le rapport de nettoyage…",
+    "INSTALLER_UNINSTALL_SAVE_FAILED": "Le rapport n’a pas pu être enregistré. Choisissez un autre emplacement.",
+    "INSTALLER_UNINSTALL_INCOMPLETE": "La désinstallation n’est pas terminée",
+    "INSTALLER_UNINSTALL_UNSAFE": "Le périmètre de suppression n’a pas pu être vérifié. Aucune suppression n’a commencé.",
+    "INSTALLER_UNINSTALL_UNKNOWN": "Une opération de nettoyage n’a pas renvoyé de résultat complet. Les opérations suivantes ont été arrêtées.",
+    "INSTALLER_UNINSTALL_BLOCKED": "Ce fichier n’a pas pu être supprimé. Fermez les programmes susceptibles de l’utiliser, vérifiez les droits d’accès et réessayez.",
+    "INSTALLER_UNINSTALL_COMPLETE": "Désinstallation terminée"
   },
   "uninstaller": {
     "welcome": "Bienvenue",

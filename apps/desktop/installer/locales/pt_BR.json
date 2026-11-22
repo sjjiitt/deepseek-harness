@@ -35,7 +35,19 @@
     "INSTALLER_EXTRACT_COPIED": "Os detalhes do erro foram copiados para a área de transferência.",
     "INSTALLER_WINDOWS_VERSION": "O DeepSeek Harness requer Windows 10 de 64 bits ou posterior. Esta versão do Windows não pode executá-lo.",
     "INSTALLER_VC_RUNTIME": "A visualização de arquivos do Office e outros recursos do sistema precisam do Microsoft Visual C++ 2015-2022 Redistributable, que não está instalado neste computador. Instalar agora?",
-    "INSTALLER_VC_RUNTIME_FAILED": "O Microsoft Visual C++ 2015-2022 Redistributable não foi instalado. Execute resources\\vc_redist.x64.exe da pasta de instalação como administrador e reinicie o DeepSeek Harness."
+    "INSTALLER_VC_RUNTIME_FAILED": "O Microsoft Visual C++ 2015-2022 Redistributable não foi instalado. Execute resources\\vc_redist.x64.exe da pasta de instalação como administrador e reinicie o DeepSeek Harness.",
+    "INSTALLER_UNINSTALL_OWNER": "O DeepSeek Harness está instalado em vários locais",
+    "INSTALLER_UNINSTALL_REGISTRATION": "Não foi possível limpar alguns itens. Salve o relatório para ver os detalhes.",
+    "INSTALLER_UNINSTALL_REGISTERED": "Local de instalação registrado:",
+    "INSTALLER_UNINSTALL_SCOPE": "Continuar remove este diretório e os comandos, atalhos e registros que apontam para ele:",
+    "INSTALLER_UNINSTALL_CONTINUE": "Continuar limpando o diretório de desinstalação",
+    "INSTALLER_UNINSTALL_SAVE": "Salvar relatório de limpeza…",
+    "INSTALLER_UNINSTALL_SAVE_FAILED": "Não foi possível salvar o relatório. Escolha outro local.",
+    "INSTALLER_UNINSTALL_INCOMPLETE": "A desinstalação não foi concluída",
+    "INSTALLER_UNINSTALL_UNSAFE": "Não foi possível verificar o escopo da exclusão. Nenhuma exclusão foi iniciada.",
+    "INSTALLER_UNINSTALL_UNKNOWN": "Uma operação de limpeza não retornou um resultado completo. As etapas seguintes foram interrompidas.",
+    "INSTALLER_UNINSTALL_BLOCKED": "Não foi possível excluir este arquivo. Feche programas que possam estar usando-o, verifique as permissões e tente novamente.",
+    "INSTALLER_UNINSTALL_COMPLETE": "Desinstalação concluída"
   },
   "uninstaller": {
     "welcome": "Bem-vindo",
