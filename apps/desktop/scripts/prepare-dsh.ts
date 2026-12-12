@@ -154,7 +154,9 @@ async function main(): Promise<void> {
         recursive: true, dereference: true,
         filter: source => desktopRuntimeFileExclusion(relative(modules, source), target, officeEngine) === undefined,
       })
-      if (targetName.startsWith('linux-')) {
+      // The patched sharp build exists for linux-x64 only; other Linux architectures keep the
+      // packaged sharp package that runtime-file-policy retains for them.
+      if (targetName === 'linux-x64') {
         await downloadRuntimeNpmPackage({
           name: '@janhapke/sharp-electron', version: '0.35.4-electron.1',
           url: 'https://registry.npmjs.org/@janhapke/sharp-electron/-/sharp-electron-0.35.4-electron.1.tgz',
