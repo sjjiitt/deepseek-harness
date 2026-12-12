@@ -1,0 +1,14 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`satellite modeling workbench > links a keyboard-selected diagram object to the tree and inspector 1`] = `
+{
+  "inspector": "true",
+  "selectedObject": "SpaceGroundLink",
+  "selectedTree": "true",
+  "views": [
+    "结构",
+    "需求追溯",
+    "SysML",
+  ],
+}
+`;

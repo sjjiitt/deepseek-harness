@@ -1,0 +1,21 @@
+{
+  "nodes": [
+    { "id": "need-availability", "label": "星地链路可用性", "text": "演示假设：卫星互联网的星地链路月度可用性目标为 99.5%。该值待利益相关方确认，并非行业标准阈值或验证结果。", "classId": "StakeholderNeed", "source": "demo:stakeholder-needs#availability" },
+    { "id": "need-latency", "label": "端到端时延", "text": "演示假设：用户终端经卫星和网关访问地面服务的往返时延预算为 80 ms。该值待确认，不代表已测量性能。", "classId": "StakeholderNeed", "source": "demo:stakeholder-needs#latency" },
+    { "id": "design-diversity", "label": "站址分集", "text": "两个地面接入站可以作为候选冗余设计，需进一步评估共同原因失效和切换中断。", "classId": "DesignOption", "source": "demo:architecture-notes#site-diversity" },
+    { "id": "design-orbit", "label": "低轨卫星", "text": "演示假设：示例轨道高度为 550 km；轨道、覆盖和容量仍需独立工程分析。", "classId": "DesignOption", "source": "demo:architecture-notes#orbit" },
+    { "id": "design-constellation", "label": "星座配置", "text": "演示假设：示例星座包含 48 颗卫星，不代表可实现的全球覆盖或容量设计。", "classId": "DesignOption", "source": "demo:architecture-notes#constellation" },
+    { "id": "design-gateway", "label": "网关转发", "text": "演示假设：示例网关容量为 10 Gbit/s，负责接入地面网络；容量分配和拥塞控制待分析。", "classId": "DesignOption", "source": "demo:architecture-notes#gateway" },
+    { "id": "design-terminal", "label": "用户终端", "text": "示例采用固定终端，经接入网络连接地面服务。终端能力尚未完成选型。", "classId": "DesignOption", "source": "demo:architecture-notes#terminal" },
+    { "id": "verification-availability", "label": "验证计划", "text": "计划通过故障注入与长期运行统计评估目标；此节点只代表验证计划，未执行试验。", "classId": "VerificationPlan", "source": "demo:verification-plan#outage-statistics" }
+  ],
+  "edges": [
+    { "id": "availability-diversity", "source": "need-availability", "target": "design-diversity", "type": "candidateSolution" },
+    { "id": "availability-verification", "source": "need-availability", "target": "verification-availability", "type": "plannedVerification" },
+    { "id": "latency-orbit", "source": "need-latency", "target": "design-orbit", "type": "constrains" },
+    { "id": "latency-gateway", "source": "need-latency", "target": "design-gateway", "type": "constrains" },
+    { "id": "orbit-constellation", "source": "design-orbit", "target": "design-constellation", "type": "belongsTo" },
+    { "id": "terminal-gateway", "source": "design-terminal", "target": "design-gateway", "type": "connectsThrough" },
+    { "id": "gateway-diversity", "source": "design-gateway", "target": "design-diversity", "type": "deployedAt" }
+  ]
+}

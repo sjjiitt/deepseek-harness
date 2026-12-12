@@ -1,0 +1,12 @@
+{
+  "user": "依据卫星互联网本体检索星地链路证据，生成一个保留假设状态的模型草案，并检查是否允许导出。",
+  "query": "星地链路",
+  "calls": ["sysml_import_context", "sysml_context", "sysml_generate", "sysml_validate", "sysml_export"],
+  "final": "已保存卫星互联网模型草案。本体检查通过；未配置解析器，语法状态为 unavailable，导出被拒绝。示例指标仍为未批准假设。",
+  "expected": {
+    "requestCount": 6,
+    "ontologyStatus": "passed",
+    "syntaxStatus": "unavailable",
+    "toolErrors": [false, false, false, false, true]
+  }
+}

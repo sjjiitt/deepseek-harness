@@ -1,0 +1,34 @@
+{
+  "id": "satellite-internet-demo",
+  "version": "1.0.0",
+  "classes": [
+    { "id": "Constellation", "kind": "part", "requiredAttributes": ["satelliteCount"] },
+    { "id": "Satellite", "kind": "part", "requiredAttributes": ["orbitAltitudeKm"] },
+    { "id": "GroundStation", "kind": "part", "requiredAttributes": ["site"] },
+    { "id": "Gateway", "kind": "part", "requiredAttributes": ["capacityGbps"] },
+    { "id": "UserTerminal", "kind": "part", "requiredAttributes": ["mobility"] },
+    { "id": "CommunicationLink", "kind": "part", "requiredAttributes": ["availabilityTarget", "latencyBudgetMs"] },
+    { "id": "Requirement", "kind": "requirement", "requiredAttributes": ["priority", "assumptionStatus"] }
+  ],
+  "relations": [
+    {
+      "id": "satisfies",
+      "sourceClasses": ["Constellation", "Satellite", "GroundStation", "Gateway", "UserTerminal", "CommunicationLink"],
+      "targetClasses": ["Requirement"],
+      "sysml": "satisfy"
+    },
+    {
+      "id": "dependsOn",
+      "sourceClasses": ["Constellation", "Satellite", "GroundStation", "Gateway", "UserTerminal", "CommunicationLink"],
+      "targetClasses": ["Constellation", "Satellite", "GroundStation", "Gateway", "UserTerminal", "CommunicationLink"],
+      "sysml": "dependency"
+    },
+    { "id": "providedBy", "sourceClasses": ["CommunicationLink"], "targetClasses": ["Satellite"], "sysml": "dependency" },
+    { "id": "terminatesAt", "sourceClasses": ["CommunicationLink"], "targetClasses": ["GroundStation"], "sysml": "dependency" }
+  ],
+  "rules": [
+    { "id": "requirement-coverage", "classId": "Requirement", "relation": "satisfies", "min": 1, "direction": "incoming" },
+    { "id": "link-satellite", "classId": "CommunicationLink", "relation": "providedBy", "min": 1, "direction": "outgoing" },
+    { "id": "link-ground-station", "classId": "CommunicationLink", "relation": "terminatesAt", "min": 1, "direction": "outgoing" }
+  ]
+}

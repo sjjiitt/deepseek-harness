@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "noEmit": true,
+    "rootDir": "../..",
+    "resolveJsonModule": true
+  },
+  "include": ["src/*.ts", "tests/*.spec.ts"],
+  "references": [
+    { "path": "../../vendor/cordis" },
+    { "path": "../../vendor/schemastery" },
+    { "path": "../../vendor/loader" },
+    { "path": "../../packages/core/tools" },
+    { "path": "../../packages/core/system-prompt" },
+    { "path": "../../packages/session/working-directory" },
+    { "path": "../../packages/typert/protocol" },
+    { "path": "../../packages/client/store" },
+    { "path": "../../packages/test-support/tool-testkit" },
+    { "path": "../../packages/test-support/agent-loop-testkit" }
+  ]
+}

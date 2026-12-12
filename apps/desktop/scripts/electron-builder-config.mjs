@@ -2,9 +2,9 @@ import { readInstallerLocales, renderInstallerStrings } from './installer-locale
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -33,16 +33,11 @@ import { installWindowsDirectoryInstaller } from './windows-directory-installer.
 import { preserveWindowsRuntimeSignature, signWindowsCode } from './windows-runtime-signature.mjs'
 import { prepareWindowsAsarUnpack, verifyWindowsAsarUnpack } from './windows-asar-unpack.mjs'
 import { recordPackagingEvent } from './packaging-run.mjs'
-import { presentBrandResourceFiles } from './brand-assets.mjs'
 import {
   resolveMacOSAppUpdateFeed,
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
-
-// Desktop resolves two interface locales, so the packaged Electron distribution carries only those
-// Chromium locale resources instead of the fifty-five an unmodified distribution ships.
-const DESKTOP_ELECTRON_LANGUAGES = ['en-US', 'zh-CN']
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -66,13 +61,6 @@ export function createElectronBuilderConfig(
     throw new Error('desktop package: DSH_DESKTOP_UNSIGNED must be 0 or 1')
   }
   const unsigned = env.DSH_DESKTOP_UNSIGNED === '1'
-  if (env.DSH_DESKTOP_PORTABLE !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_PORTABLE)) {
-    throw new Error('desktop package: DSH_DESKTOP_PORTABLE must be 0 or 1')
-  }
-  // A portable build ships an unpacked directory with no update feed and no mandatory policy, so it
-  // needs neither the updater origin nor the policy service and its packaged application never queries either.
-  const portable = env.DSH_DESKTOP_PORTABLE === '1'
-  if (portable && resolvedPlatform !== 'linux') throw new Error('desktop package: portable builds require Linux')
   const skipNotarization = env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION === '1'
   if (env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_MACOS_SKIP_NOTARIZATION)) {
     throw new Error('desktop package: DSH_DESKTOP_MACOS_SKIP_NOTARIZATION must be 0 or 1')
@@ -80,11 +68,8 @@ export function createElectronBuilderConfig(
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
-  const policy = portable || (packagesMacOS && unsigned) ? undefined : resolveDesktopPolicyEnvironment(env)
+  const policy = !packagesWindows && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
-  // Windows cannot supply the Visual C++ runtime that Office preview and the native modules load, so a
-  // packaging environment may name Microsoft's official redistributable for the installer to offer.
-  const vcRedist = resolveWindowsVcRedist(env, packagesWindows)
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS && !unsigned && !skipNotarization) resolveMacOSNotarizationEnvironment(env)
   const buildPaths = desktopTargetBuildPaths(resolveDesktopBuildTarget(env, hostPlatform, hostArch), env)
@@ -93,14 +78,17 @@ export function createElectronBuilderConfig(
   let dshDestination
   let windowsCode = []
   const receiverBase = `lib/native/${resolvedPlatform}-${resolvedArch}/frame-forwarding`
-  const unpack = [`${receiverBase}.json`, '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
+  const unpack = [`${receiverBase}.json`, '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@deepseek-ai/node-addon-system-linux-x64/bin/landlock-run', '**/@vscode/ripgrep-*/bin/rg',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // LaunchServices opens the Computer Use helper as an application, so every file of its bundles stays on disk.
     // Both architectures ship: they form one notarized payload whose manifest staging verifies as a whole.
     '**/node_modules/@deepseek-ai/dsh-cua-macos/native/bin/**/*',
     // Windows starts the Computer Use helper from its publish directory, where the executable reads the
     // configuration files beside it from disk. ASAR entries are invisible to that process.
-    '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*']
+    '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*',
+    // The animator reads the files its build leaves beside it from disk: the border shader on macOS, and its
+    // configuration file on Windows.
+    '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
@@ -120,8 +108,7 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = portable || unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
-  const compression = resolveDesktopCompression(env)
+  const update = unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -144,11 +131,7 @@ export function createElectronBuilderConfig(
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
     artifactName: `deepseek-harness-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
     directories: { output: output.directory },
-    // A portable Linux bundle stays an ordinary directory: the LibreOffice kit
-    // probes for an unpublished native Linux engine with lstatSync, and
-    // Electron's asar filesystem answers null (not undefined) for a missing
-    // path, so the WASM fallback never triggers inside app.asar.
-    asar: !portable,
+    asar: true,
     electronDist: buildPaths.electron,
     electronFuses: { runAsNode: true },
     beforeBuild: async () => {
@@ -188,22 +171,13 @@ export function createElectronBuilderConfig(
     asarUnpack: unpack,
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
-      { from: fileURLToPath(new URL(portable ? '../resources/icon.png' : '../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
+      { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
-      // Linux tray PNG (main.ts linuxTrayIconPath reads tray-linux.png through StatusNotifier).
-      ...(resolvedPlatform === 'linux' ? [{ from: fileURLToPath(new URL('../resources/tray-linux.png', import.meta.url)), to: 'tray-linux.png' }] : []),
-      // Brand window-icon channel (main.ts windowIconPath reads brand-favicon-64.png):
-      // the repository ships no brand files, so these entries only exist when
-      // brand injection materialized them before the build.
-      ...presentBrandResourceFiles(fileURLToPath(new URL('../resources', import.meta.url)))
-        .map(name => ({ from: fileURLToPath(new URL(`../resources/${name}`, import.meta.url)), to: name })),
-      ...vcRedist === undefined ? [] : [{ from: vcRedist, to: 'vc_redist.x64.exe' }],
     ],
     mac: {
       icon: fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),
       category: 'public.app-category.developer-tools',
-      electronLanguages: DESKTOP_ELECTRON_LANGUAGES,
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],
@@ -283,7 +257,6 @@ export function createElectronBuilderConfig(
     win: {
       icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
       forceCodeSigning: !unsigned,
-      electronLanguages: DESKTOP_ELECTRON_LANGUAGES,
       signtoolOptions: {
         sign: windowsSigner,
         publisherName: windowsSigner === undefined ? undefined : resolveWindowsUpdatePublisher(env.DSH_DESKTOP_WINDOWS_CER_FILE),
@@ -291,12 +264,14 @@ export function createElectronBuilderConfig(
       },
       target: ['nsis'],
     },
+    // The static AppImage runtime avoids libfuse2. Recheck first launch as a regular user after upgrades.
+    ...(resolvedPlatform === 'linux' ? { toolsets: { appimage: '1.0.3' } } : {}),
     linux: {
-      icon: fileURLToPath(new URL('../resources/icon.png', import.meta.url)),
-      category: 'Utility',
-      electronLanguages: DESKTOP_ELECTRON_LANGUAGES,
       executableName: 'deepseek-harness',
-      target: ['dir'],
+      executableArgs: [],
+      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
+      category: 'Development',
+      target: ['AppImage'],
     },
     nsis: {
       uninstallDisplayName: '${productName}',
@@ -311,41 +286,6 @@ export function createElectronBuilderConfig(
       differentialPackage: true,
     },
     detectUpdateChannel: false,
-    ...compression === undefined ? {} : { compression },
     publish: update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],
   }
-}
-
-/**
- * Resolve the artifact compression a packaging environment selects. An absent value keeps
- * electron-builder's own default; `store` trades a larger artifact for the fastest packaging.
- * `maximum` was removed: measured against the default on the Windows NSIS artifact it saved
- * 0.1 MB (282.3 vs 282.4 MB) while stretching the packaging step, so accepting the value
- * would only slow builds down.
- * @param {NodeJS.ProcessEnv} env - Packaging environment.
- * @returns {'store' | 'normal' | undefined} Selected compression level.
- */
-function resolveDesktopCompression(env) {
-  const configured = env.DSH_DESKTOP_COMPRESSION
-  if (configured === undefined) return undefined
-  if (!['store', 'normal'].includes(configured)) {
-    throw new Error(`desktop package: DSH_DESKTOP_COMPRESSION must be store or normal, received ${configured}; 'maximum' is no longer accepted (measured as a no-op on the NSIS artifact)`)
-  }
-  return configured
-}
-
-/**
- * Resolve the Visual C++ redistributable that a Windows installer may offer.
- * @param {NodeJS.ProcessEnv} env - Packaging environment.
- * @param {boolean} packagesWindows - Whether this build packages Windows.
- * @returns {string | undefined} Absolute redistributable path, or undefined when none is configured.
- */
-function resolveWindowsVcRedist(env, packagesWindows) {
-  const configured = env.DSH_DESKTOP_VC_REDIST
-  if (configured === undefined) return undefined
-  if (!packagesWindows) throw new Error('desktop package: DSH_DESKTOP_VC_REDIST requires a Windows target')
-  if (configured === '' || !isAbsolute(configured) || !existsSync(configured)) {
-    throw new Error(`desktop package: DSH_DESKTOP_VC_REDIST must name an existing redistributable, received ${configured}`)
-  }
-  return configured
 }

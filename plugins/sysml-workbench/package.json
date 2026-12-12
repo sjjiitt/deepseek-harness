@@ -1,0 +1,57 @@
+{
+  "name": "dsh-satellite-sysml",
+  "version": "0.3.1",
+  "description": "Generate satellite Internet SysML v2 drafts with ontology checks and graph evidence in DSH conversations.",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": { ".": "./lib/index.js", "./client": "./lib/client.js", "./package.json": "./package.json" },
+  "files": ["lib/index.js", "lib/client.js", "cordis.patch.yml", "examples", "README.md", "README.zh.md", "REDESIGN.md", "VALIDATION.md", "REAL-AI-VALIDATION.md", "licenses"],
+  "engines": { "node": ">=24.9.0", "dsh": "0.2.2-alpha.2" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-api-remotes", "@deepseek-ai/dsh-api-workspace-controller", "@deepseek-ai/dsh-client-locale", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-sidebar", "@deepseek-ai/dsh-client-ui-workspace"]
+    }
+  },
+  "scripts": {
+    "build": "node ../../node_modules/tsdown/dist/run.mjs --config tsdown.config.ts",
+    "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "node ../../node_modules/tsdown/dist/run.mjs --config tsdown.config.ts && vitest run --config vitest.config.ts"
+  },
+  "dependencies": { "zod": "^4.4.3", "elkjs": "^0.12.1", "@panzoom/panzoom": "^4.6.2" },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.0.6-alpha.1",
+    "@deepseek-ai/schemastery": "~3.18.6-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-working-directory": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-alpha.2"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.0.6-alpha.1",
+    "@deepseek-ai/schemastery": "~3.18.6-alpha.1",
+    "@deepseek-ai/dsh-tools": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-system-prompt": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-working-directory": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-store": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-api-remotes": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-api-workspace-controller": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-locale": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-layout": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-workspace": "0.2.2-alpha.2",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-alpha.2",
+    "react": "^18.2.0",
+    "clsx": "^2.0.0",
+    "typescript": "^6.0.3",
+    "tsdown": "0.22.2",
+    "vitest": "^4.1.11",
+    "vite-tsconfig-paths": "^5.1.4",
+    "@types/node": "^22.20.1"
+  },
+  "license": "MIT"
+}

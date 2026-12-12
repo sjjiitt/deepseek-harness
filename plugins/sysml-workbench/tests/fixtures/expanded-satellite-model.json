@@ -1,0 +1,253 @@
+{
+  "name": "SatelliteInternetDemo",
+  "elements": [
+    {
+      "id": "constellation",
+      "name": "LeoConstellation",
+      "kind": "part",
+      "classId": "Constellation",
+      "description": "卫星互联网演示星座。数量为示例假设，不代表覆盖分析结论。",
+      "attributes": {
+        "satelliteCount": 48
+      },
+      "evidence": [
+        "design-constellation"
+      ]
+    },
+    {
+      "id": "satellite",
+      "name": "LeoSatellite",
+      "kind": "part",
+      "classId": "Satellite",
+      "description": "低轨卫星候选设计，轨道高度为待确认示例假设。为两条星地链路候选提供星上端。",
+      "attributes": {
+        "orbitAltitudeKm": 550
+      },
+      "evidence": [
+        "design-orbit"
+      ]
+    },
+    {
+      "id": "groundStation",
+      "name": "GroundStationAlpha",
+      "kind": "part",
+      "classId": "GroundStation",
+      "description": "接入站候选设计（站点 A）。与 GroundStationBeta 构成站址分集候选，两站均连接 NetworkGateway；共同原因失效与切换中断尚待评估。",
+      "attributes": {
+        "site": "DemonstrationSiteA"
+      },
+      "evidence": [
+        "design-diversity",
+        "need-availability"
+      ]
+    },
+    {
+      "id": "groundStationBeta",
+      "name": "GroundStationBeta",
+      "kind": "part",
+      "classId": "GroundStation",
+      "description": "新增接入站候选设计（站点 B）。与 GroundStationAlpha 构成站址分集候选并连接同一 NetworkGateway；站址地理分离程度与切换行为尚未验证。",
+      "attributes": {
+        "site": "DemonstrationSiteB"
+      },
+      "evidence": [
+        "design-diversity",
+        "need-availability"
+      ]
+    },
+    {
+      "id": "gateway",
+      "name": "NetworkGateway",
+      "kind": "part",
+      "classId": "Gateway",
+      "description": "连接地面网络的网关，容量为演示假设。两个地面站均经此网关接入地面网络。",
+      "attributes": {
+        "capacityGbps": 10
+      },
+      "evidence": [
+        "design-gateway"
+      ]
+    },
+    {
+      "id": "terminal",
+      "name": "FixedUserTerminal",
+      "kind": "part",
+      "classId": "UserTerminal",
+      "description": "固定用户终端示例。",
+      "attributes": {
+        "mobility": "fixed"
+      },
+      "evidence": [
+        "design-terminal"
+      ]
+    },
+    {
+      "id": "spaceGroundLink",
+      "name": "SpaceGroundLink",
+      "kind": "part",
+      "classId": "CommunicationLink",
+      "description": "星地链路候选设计（站点 A）。指标均为未获批准的示例目标，尚无性能验证证据。重设计验收：明确区分设计目标、证据来源与尚未完成的验证。与 SpaceGroundLinkBeta 构成双站分集，切换机制尚未设计。",
+      "attributes": {
+        "availabilityTarget": 0.995,
+        "latencyBudgetMs": 80
+      },
+      "evidence": [
+        "need-availability",
+        "need-latency"
+      ]
+    },
+    {
+      "id": "spaceGroundLinkBeta",
+      "name": "SpaceGroundLinkBeta",
+      "kind": "part",
+      "classId": "CommunicationLink",
+      "description": "新增第二条星地链路候选设计（站点 B）。指标沿用未获批准的演示目标，无性能验证证据；与 SpaceGroundLink 构成双站分集，切换中断与共同原因失效待分析。",
+      "attributes": {
+        "availabilityTarget": 0.995,
+        "latencyBudgetMs": 80
+      },
+      "evidence": [
+        "design-diversity",
+        "need-availability",
+        "need-latency"
+      ]
+    },
+    {
+      "id": "availabilityRequirement",
+      "name": "LinkAvailabilityRequirement",
+      "kind": "requirement",
+      "classId": "Requirement",
+      "description": "演示假设：星地链路月度可用性目标为 99.5%，待确认。该目标适用于两条星地链路候选；此描述不构成可执行约束或验证通过结论。",
+      "attributes": {
+        "priority": "high",
+        "assumptionStatus": "unapproved-demo-assumption"
+      },
+      "evidence": [
+        "need-availability",
+        "verification-availability"
+      ]
+    },
+    {
+      "id": "latencyRequirement",
+      "name": "EndToEndLatencyRequirement",
+      "kind": "requirement",
+      "classId": "Requirement",
+      "description": "演示假设：端到端往返时延预算为 80 ms，待确认。需另行完成分析与测量，当前无测量结果。",
+      "attributes": {
+        "priority": "high",
+        "assumptionStatus": "unapproved-demo-assumption"
+      },
+      "evidence": [
+        "need-latency"
+      ]
+    },
+    {
+      "id": "siteDiversityRequirement",
+      "name": "SiteDiversityRequirement",
+      "kind": "requirement",
+      "classId": "Requirement",
+      "description": "候选需求（未批准）：两个地面接入站提供站址分集，使卫星互联网在单站失效时仍可经网关接入地面网络。依据为站址分集设计选项；共同原因失效与切换中断尚待评估，计划中的故障注入与长期统计均未执行。",
+      "attributes": {
+        "priority": "high",
+        "assumptionStatus": "unapproved-demo-assumption"
+      },
+      "evidence": [
+        "design-diversity",
+        "need-availability",
+        "verification-availability"
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "constellationSatellite",
+      "type": "dependsOn",
+      "source": "constellation",
+      "target": "satellite"
+    },
+    {
+      "id": "linkProvider",
+      "type": "providedBy",
+      "source": "spaceGroundLink",
+      "target": "satellite"
+    },
+    {
+      "id": "linkTermination",
+      "type": "terminatesAt",
+      "source": "spaceGroundLink",
+      "target": "groundStation"
+    },
+    {
+      "id": "groundGateway",
+      "type": "dependsOn",
+      "source": "groundStation",
+      "target": "gateway"
+    },
+    {
+      "id": "terminalLink",
+      "type": "dependsOn",
+      "source": "terminal",
+      "target": "spaceGroundLink"
+    },
+    {
+      "id": "availabilityCoverage",
+      "type": "satisfies",
+      "source": "spaceGroundLink",
+      "target": "availabilityRequirement"
+    },
+    {
+      "id": "latencyCoverage",
+      "type": "satisfies",
+      "source": "spaceGroundLink",
+      "target": "latencyRequirement"
+    },
+    {
+      "id": "betaLinkProvider",
+      "type": "providedBy",
+      "source": "spaceGroundLinkBeta",
+      "target": "satellite"
+    },
+    {
+      "id": "betaLinkTermination",
+      "type": "terminatesAt",
+      "source": "spaceGroundLinkBeta",
+      "target": "groundStationBeta"
+    },
+    {
+      "id": "groundGatewayBeta",
+      "type": "dependsOn",
+      "source": "groundStationBeta",
+      "target": "gateway"
+    },
+    {
+      "id": "availabilityCoverageBeta",
+      "type": "satisfies",
+      "source": "spaceGroundLinkBeta",
+      "target": "availabilityRequirement"
+    },
+    {
+      "id": "latencyCoverageBeta",
+      "type": "satisfies",
+      "source": "spaceGroundLinkBeta",
+      "target": "latencyRequirement"
+    },
+    {
+      "id": "siteDiversityGroundAlpha",
+      "type": "satisfies",
+      "source": "groundStation",
+      "target": "siteDiversityRequirement"
+    },
+    {
+      "id": "siteDiversityGroundBeta",
+      "type": "satisfies",
+      "source": "groundStationBeta",
+      "target": "siteDiversityRequirement"
+    },
+    {
+      "id": "siteDiversityLinkBeta",
+      "type": "satisfies",
+      "source": "spaceGroundLinkBeta",
+      "target": "siteDiversityRequirement"
+    }
+  ]
+}

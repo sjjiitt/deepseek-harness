@@ -1,0 +1,22 @@
+{
+  "name": "SatelliteInternetDemo",
+  "elements": [
+    { "id": "constellation", "name": "LeoConstellation", "kind": "part", "classId": "Constellation", "description": "卫星互联网演示星座。数量为示例假设，不代表覆盖分析结论。", "attributes": { "satelliteCount": 48 }, "evidence": ["design-constellation"] },
+    { "id": "satellite", "name": "LeoSatellite", "kind": "part", "classId": "Satellite", "description": "低轨卫星候选设计，轨道高度为待确认示例假设。", "attributes": { "orbitAltitudeKm": 550 }, "evidence": ["design-orbit"] },
+    { "id": "groundStation", "name": "GroundStationAlpha", "kind": "part", "classId": "GroundStation", "description": "接入站候选设计，站址分集尚待分析。", "attributes": { "site": "DemonstrationSiteA" }, "evidence": ["design-diversity"] },
+    { "id": "gateway", "name": "NetworkGateway", "kind": "part", "classId": "Gateway", "description": "连接地面网络的网关，容量为演示假设。", "attributes": { "capacityGbps": 10 }, "evidence": ["design-gateway"] },
+    { "id": "terminal", "name": "FixedUserTerminal", "kind": "part", "classId": "UserTerminal", "description": "固定用户终端示例。", "attributes": { "mobility": "fixed" }, "evidence": ["design-terminal"] },
+    { "id": "spaceGroundLink", "name": "SpaceGroundLink", "kind": "part", "classId": "CommunicationLink", "description": "星地链路候选设计。指标均为未获批准的示例目标，尚无性能验证证据。", "attributes": { "availabilityTarget": 0.995, "latencyBudgetMs": 80 }, "evidence": ["need-availability", "need-latency"] },
+    { "id": "availabilityRequirement", "name": "LinkAvailabilityRequirement", "kind": "requirement", "classId": "Requirement", "description": "演示假设：星地链路月度可用性目标为 99.5%，待确认。此描述不构成可执行约束或验证通过结论。", "attributes": { "priority": "high", "assumptionStatus": "unapproved-demo-assumption" }, "evidence": ["need-availability"] },
+    { "id": "latencyRequirement", "name": "EndToEndLatencyRequirement", "kind": "requirement", "classId": "Requirement", "description": "演示假设：端到端往返时延预算为 80 ms，待确认。需另行完成分析与测量。", "attributes": { "priority": "high", "assumptionStatus": "unapproved-demo-assumption" }, "evidence": ["need-latency"] }
+  ],
+  "relations": [
+    { "id": "constellationSatellite", "type": "dependsOn", "source": "constellation", "target": "satellite" },
+    { "id": "linkProvider", "type": "providedBy", "source": "spaceGroundLink", "target": "satellite" },
+    { "id": "linkTermination", "type": "terminatesAt", "source": "spaceGroundLink", "target": "groundStation" },
+    { "id": "groundGateway", "type": "dependsOn", "source": "groundStation", "target": "gateway" },
+    { "id": "terminalLink", "type": "dependsOn", "source": "terminal", "target": "spaceGroundLink" },
+    { "id": "availabilityCoverage", "type": "satisfies", "source": "spaceGroundLink", "target": "availabilityRequirement" },
+    { "id": "latencyCoverage", "type": "satisfies", "source": "spaceGroundLink", "target": "latencyRequirement" }
+  ]
+}

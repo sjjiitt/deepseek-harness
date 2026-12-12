@@ -1,0 +1,4 @@
+lib/
+local.overlay.yml
+.test-data/
+*.tgz

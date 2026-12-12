@@ -1,7 +1,8 @@
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 import { readInstallerLocales } from '../scripts/installer-locales.mjs'
 import { tmpdir } from 'node:os'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Arch, Platform } from 'electron-builder'
 import { AppInfo, Packager } from 'app-builder-lib'
 import { expandMacro } from 'app-builder-lib/out/util/macroExpander.js'
@@ -19,6 +20,43 @@ vi.mock('node:fs/promises', async importOriginal => ({
 }))
 
 describe('installer preparation preserves application dependencies', () => {
+  it('stages a local Linux AppImage with a named executable and no publish provider', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1' }, 'linux', 'x64')
+    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, linux: { target: ['AppImage'], executableName: 'deepseek-harness', executableArgs: [] }, publish: null })
+    expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh' }))
+    expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh/node_modules' }))
+    expect(config.extraResources).not.toContainEqual(expect.objectContaining({ to: 'dsh' }))
+    expect(config.directories.output).toContain('linux-x64')
+    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+  })
+
+  it.skipIf(process.platform === 'win32').each([0, 1])('passes Linux sandbox fallback flags only for a failed namespace probe (%i)', async (status) => {
+    const { generateAppRunScript } = await import('app-builder-lib/out/targets/appimage/appImageUtil.js')
+    const appDir = mkdtempSync(join(tmpdir(), 'dsh-apprun-'))
+    try {
+      const launcher = generateAppRunScript({ ExecutableName: 'deepseek-harness', DesktopFileName: 'deepseek-harness.desktop', ProductFilename: 'DeepSeek Harness', ProductName: 'DeepSeek Harness', ResourceName: 'deepseek-harness' })
+      writeFileSync(join(appDir, 'AppRun'), launcher)
+      writeFileSync(join(appDir, 'unshare'), `#!/bin/sh\nexit ${status}\n`, { mode: 0o755 })
+      writeFileSync(join(appDir, 'deepseek-harness'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+      const output = execFileSync('bash', [join(appDir, 'AppRun'), 'dsh://open'], {
+        env: { ...process.env, APPDIR: appDir, APPIMAGE_EXIT_AFTER_INSTALL: '' }, encoding: 'utf8',
+      })
+      expect(output.trim().split('\n')).toEqual(status === 0 ? ['dsh://open'] : ['--no-sandbox', 'dsh://open'])
+    } finally {
+      rmSync(appDir, { recursive: true, force: true })
+    }
+  })
+
+  it.each(['stable', 'develop', 'nightly'])('embeds the production %s feed in the Linux AppImage', async (channel) => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.dsh',
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_CHANNEL: channel,
+      DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com' }, 'linux', 'x64')
+    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, appId: 'com.deepseek.dsh', extraMetadata: { dshDesktopUpdateChannel: channel },
+      publish: [{ provider: 'generic', url: 'https://download.deepseek.com/dsh-desk/feeds/linux-x64/', channel }] })
+  })
+
   it.each(['win32', 'darwin'] as const)('rejects a missing production policy before signing on %s', async (platform) => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
     expect(() => createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.example.installer',
@@ -45,6 +83,7 @@ describe('installer preparation preserves application dependencies', () => {
     try {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
+      expect(config).not.toHaveProperty('toolsets')
       const metadataPackager = new Packager({ projectDir: tmpdir() })
       const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
       Object.defineProperties(metadataPackager, {
@@ -88,53 +127,6 @@ describe('installer preparation preserves application dependencies', () => {
       vi.unstubAllEnvs()
       vi.restoreAllMocks()
     }
-  })
-
-  it('embeds a configured Visual C++ redistributable for the Windows installer', async () => {
-    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
-    const directory = mkdtempSync(join(tmpdir(), 'desktop-vc-redist-'))
-    const redistributable = join(directory, 'vc_redist.x64.exe')
-    writeFileSync(redistributable, 'redistributable bytes')
-    const base = {
-      DSH_DESKTOP_APP_ID: 'com.example.installer',
-      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
-      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
-      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
-      DSH_DESKTOP_TARGET_ARCH: 'x64',
-      DSH_DESKTOP_UNSIGNED: '1',
-    }
-    expect(createElectronBuilderConfig({ ...base }, 'win32', 'x64').extraResources)
-      .not.toContainEqual(expect.objectContaining({ to: 'vc_redist.x64.exe' }))
-    const embedded = createElectronBuilderConfig({ ...base, DSH_DESKTOP_VC_REDIST: redistributable }, 'win32', 'x64')
-    expect(embedded.extraResources).toContainEqual({ from: redistributable, to: 'vc_redist.x64.exe' })
-    expect(() => createElectronBuilderConfig({ ...base, DSH_DESKTOP_VC_REDIST: join(directory, 'absent.exe') }, 'win32', 'x64'))
-      .toThrow('DSH_DESKTOP_VC_REDIST must name an existing redistributable')
-    expect(() => createElectronBuilderConfig({
-      ...base, DSH_DESKTOP_TARGET_PLATFORM: 'linux', DSH_DESKTOP_TARGET_ARCH: 'arm64', DSH_DESKTOP_UNSIGNED: '0',
-      DSH_DESKTOP_VC_REDIST: redistributable,
-    }, 'linux', 'arm64')).toThrow('DSH_DESKTOP_VC_REDIST requires a Windows target')
-  })
-
-  it('ships the interface locales and applies the selected compression level', async () => {
-    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
-    const env = {
-      DSH_DESKTOP_APP_ID: 'com.example.installer',
-      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
-      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
-      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
-      DSH_DESKTOP_TARGET_ARCH: 'x64',
-      DSH_DESKTOP_UNSIGNED: '1',
-    }
-    const config = createElectronBuilderConfig({ ...env }, 'win32', 'x64')
-    expect(config.win.electronLanguages).toEqual(['en-US', 'zh-CN'])
-    expect(config.compression).toBeUndefined()
-    expect(createElectronBuilderConfig({ ...env, DSH_DESKTOP_COMPRESSION: 'store' }, 'win32', 'x64').compression).toBe('store')
-    expect(() => createElectronBuilderConfig({ ...env, DSH_DESKTOP_COMPRESSION: 'fast' }, 'win32', 'x64'))
-      .toThrow('DSH_DESKTOP_COMPRESSION must be store or normal')
-    // maximum was measured as a no-op on the NSIS artifact (282.3 vs 282.4 MB), so it is rejected
-    // instead of accepted as a slow no-op.
-    expect(() => createElectronBuilderConfig({ ...env, DSH_DESKTOP_COMPRESSION: 'maximum' }, 'win32', 'x64'))
-      .toThrow('DSH_DESKTOP_COMPRESSION must be store or normal')
   })
 
   it('names unsigned Windows artifacts so they cannot pass for release builds', async () => {

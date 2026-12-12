@@ -1,0 +1,121 @@
+# Build a Linux x64 Desktop AppImage from this tree through the upstream local
+# unsigned lane: no machine preset, no signing credentials, no update origin,
+# and the artifact lands under targets/linux-x64/unsigned-artifacts/. Run it from
+# Actions -> "Desktop Linux x64" -> Run workflow.
+#
+# The packaged application carries the Linux AppImage target the release notes
+# describe; this lane only publishes the unsigned artifact for manual testing.
+name: Desktop Linux x64
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Attach the built AppImage to a GitHub Release.
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  # CI runs must never report to the production telemetry endpoint baked
+  # into apps/cli/cordis.yml.
+  DSH_TELEMETRY_DISABLED: '1'
+  DSH_BUILD_CLIENT_PROFILE: official
+  PRIMARY_NODE_VERSION: '24'
+  DSH_DESKTOP_TARGET_PLATFORM: linux
+  DSH_DESKTOP_TARGET_ARCH: x64
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: linux-x64 desktop unsigned
+    # The bundled interpreters and every native module are architecture
+    # specific, and packaging requires a Linux x64 host.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Configure runner-private caches
+        run: |
+          {
+            echo "NODE_COMPILE_CACHE=${{ runner.temp }}/node-compile-cache"
+            echo "npm_config_devdir=${{ runner.temp }}/node-gyp"
+            echo "TMPDIR=${{ runner.temp }}"
+            echo "DSH_DESKTOP_PACKAGE_CACHE_DIR=${{ runner.temp }}/desktop-package-cache"
+            echo "PNPM_CONFIG_STORE_DIR=${{ runner.temp }}/pnpm-store"
+            echo "ELECTRON_BUILDER_CACHE=${{ runner.temp }}/electron-builder"
+          } >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+          package-manager-cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: linux-x64-node-${{ env.PRIMARY_NODE_VERSION }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            linux-x64-node-${{ env.PRIMARY_NODE_VERSION }}-pnpm-
+
+      # Electron, Node, Python and the locked wheels are version-keyed rather than commit-keyed, so a
+      # repeat run reuses the archives the runtime preparation would otherwise refetch.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/desktop-package-cache
+          key: linux-x64-package-cache-${{ hashFiles('pnpm-lock.yaml', 'apps/desktop/package.json', 'scripts/primary-runtime/lock.json') }}
+          restore-keys: |
+            linux-x64-package-cache-
+
+      - name: Install (immutable)
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            [ "$attempt" -lt 3 ] && sleep 10
+          done
+          exit 1
+
+      # package-target.ts imports the native system package while it loads, so
+      # its JavaScript must exist before the packaging command starts.
+      - name: Build the native system package JavaScript
+        run: pnpm --dir native/system run build:ts
+
+      - name: Build the unsigned Linux AppImage
+        run: pnpm run package:desktop:linux:x64:local
+
+      - name: Report the artifact
+        run: |
+          artifacts=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts
+          ls -la "$artifacts"
+          du -h "$artifacts"/*.AppImage || true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-x64-unsigned
+          path: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish the GitHub Release
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          tag="desktop-linux-x64-v$version"
+          artifacts=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts
+          gh release create "$tag" --title "Desktop Linux x64 $version" --notes "Unsigned Linux x64 AppImage built from ${GITHUB_SHA}." || true
+          gh release upload "$tag" "$artifacts"/*.AppImage --clobber
