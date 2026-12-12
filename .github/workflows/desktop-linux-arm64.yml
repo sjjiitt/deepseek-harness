@@ -150,13 +150,20 @@ jobs:
           ls -la "$artifacts"
           du -h "$artifacts"/*.AppImage "$artifacts"/*.tar.gz
 
+      # Separate artifacts keep the portable tarball downloadable on its own.
       - uses: actions/upload-artifact@v7
         with:
-          name: desktop-linux-arm64-unsigned
+          name: desktop-linux-arm64-portable
           path: |
-            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*.AppImage
             apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz
             apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-arm64-appimage
+          path: apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*.AppImage
           if-no-files-found: error
           retention-days: 14
 
