@@ -84,13 +84,20 @@ describe('desktop build paths', () => {
     expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'linux-x64')).toEqual({
       executable: join(unpacked, 'deepseek-harness'), resources: join(unpacked, 'resources'),
     })
+    const arm64 = desktopTargetBuildPaths('linux-arm64')
+    const arm64Unpacked = join(arm64.unsignedArtifacts, 'linux-arm64-unpacked')
+    expect(unpackedDesktopPaths(arm64.unsignedArtifacts, 'linux-arm64')).toEqual({
+      executable: join(arm64Unpacked, 'deepseek-harness'), resources: join(arm64Unpacked, 'resources'),
+    })
   })
 
   it('maps every target to the platform and architecture of the payload it prepares', () => {
     expect(desktopTargetPlatform('mac-arm64')).toEqual({ platform: 'darwin', arch: 'arm64' })
     expect(desktopTargetPlatform('mac-x64')).toEqual({ platform: 'darwin', arch: 'x64' })
     expect(desktopTargetPlatform('win-x64')).toEqual({ platform: 'win32', arch: 'x64' })
-    expect(() => desktopTargetPlatform('linux-arm64' as 'mac-x64')).toThrow(/unsupported target/u)
+    expect(desktopTargetPlatform('linux-x64')).toEqual({ platform: 'linux', arch: 'x64' })
+    expect(desktopTargetPlatform('linux-arm64')).toEqual({ platform: 'linux', arch: 'arm64' })
+    expect(() => desktopTargetPlatform('linux-ia32' as 'mac-x64')).toThrow(/unsupported target/u)
   })
 
   it('resolves environment overrides and rejects unsupported targets', () => {
@@ -100,7 +107,8 @@ describe('desktop build paths', () => {
     }, 'darwin', 'arm64')).toBe('mac-x64')
     expect(resolveDesktopBuildTarget({}, 'win32', 'x64')).toBe('win-x64')
     expect(resolveDesktopBuildTarget({}, 'linux', 'x64')).toBe('linux-x64')
+    expect(resolveDesktopBuildTarget({}, 'linux', 'arm64')).toBe('linux-arm64')
     expect(desktopTargetPlatform('linux-x64')).toEqual({ platform: 'linux', arch: 'x64' })
-    expect(() => desktopTargetBuildPaths('linux-arm64' as 'mac-x64')).toThrow(/unsupported target/u)
+    expect(() => desktopTargetBuildPaths('linux-ia32' as 'mac-x64')).toThrow(/unsupported target/u)
   })
 })

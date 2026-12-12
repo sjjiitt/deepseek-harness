@@ -1,0 +1,172 @@
+# Build a Linux arm64 Desktop AppImage and portable tarball for arm64
+# distributions such as Kylin V10 SP1 (glibc 2.28), using the upstream local
+# unsigned lane: no machine preset, no signing credentials, no update origin.
+# Run it from Actions -> "Desktop Linux arm64" -> Run workflow.
+#
+# The AppImage is the released application format; the portable tarball is the
+# same unpacked tree archived with tar for hosts that extract instead of mounting.
+name: Desktop Linux arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Attach the built AppImage and portable tarball to a GitHub Release.
+        type: boolean
+        default: false
+      glibc_floor:
+        description: Maximum GLIBC symbol version the bundle may reference. Kylin V10 SP1 measures 2.28.
+        type: string
+        default: '2.28'
+
+permissions:
+  contents: write
+
+env:
+  # CI runs must never report to the production telemetry endpoint baked
+  # into apps/cli/cordis.yml.
+  DSH_TELEMETRY_DISABLED: '1'
+  DSH_BUILD_CLIENT_PROFILE: official
+  PRIMARY_NODE_VERSION: '24'
+  DSH_DESKTOP_TARGET_PLATFORM: linux
+  DSH_DESKTOP_TARGET_ARCH: arm64
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: linux-arm64 desktop unsigned
+    # The dsh runtime, the bundled interpreters and every native addon are
+    # architecture-specific, so the bundle builds on a native arm64 runner.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Configure runner-private caches
+        run: |
+          {
+            echo "NODE_COMPILE_CACHE=${{ runner.temp }}/node-compile-cache"
+            echo "npm_config_devdir=${{ runner.temp }}/node-gyp"
+            echo "TMPDIR=${{ runner.temp }}"
+            echo "DSH_DESKTOP_PACKAGE_CACHE_DIR=${{ runner.temp }}/desktop-package-cache"
+            echo "PNPM_CONFIG_STORE_DIR=${{ runner.temp }}/pnpm-store"
+            echo "ELECTRON_BUILDER_CACHE=${{ runner.temp }}/electron-builder"
+          } >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+          package-manager-cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pnpm-store
+          key: linux-arm64-node-${{ env.PRIMARY_NODE_VERSION }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            linux-arm64-node-${{ env.PRIMARY_NODE_VERSION }}-pnpm-
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/desktop-package-cache
+          key: linux-arm64-package-cache-${{ hashFiles('pnpm-lock.yaml', 'apps/desktop/package.json', 'scripts/primary-runtime/lock.json') }}
+          restore-keys: |
+            linux-arm64-package-cache-
+
+      - name: Install (immutable)
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && exit 0
+            [ "$attempt" -lt 3 ] && sleep 10
+          done
+          exit 1
+
+      # The repository build passes --host-addon-only, which skips the Landlock
+      # launcher and both flock addons. Linux confinement needs them, so build
+      # the arm64 set with the toolchain the native release lane installs.
+      - name: Build the static Landlock launcher and libc flock addons
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq musl-tools
+          pnpm --dir native/system run build:native
+          test -x native/system/packages/linux-arm64/bin/landlock-run
+          test -f native/system/packages/linux-arm64/bin/glibc/system.node
+          test -f native/system/packages/linux-arm64/bin/musl/system.node
+
+      # Builds the repository, prepares the Electron distribution, the bundled
+      # Python and pnpm runtimes and the dsh production tree, then assembles and
+      # smokes the unpacked application before building the AppImage.
+      - name: Build the unsigned Linux AppImage
+        run: pnpm run package:desktop:linux:arm64:local
+
+      # A host older than the runner can still load a binary that references only
+      # older GLIBC symbols, so the bundle claims a floor instead of the runner's
+      # version. The step reports the measured floor and fails when it exceeds the
+      # request, rather than at the user's first launch.
+      - name: Assert the bundle glibc floor
+        if: inputs.glibc_floor != ''
+        run: |
+          set -euo pipefail
+          limit="${{ inputs.glibc_floor }}"
+          root=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/linux-arm64-unpacked
+          [ -d "$root" ] || { echo '::error::the unpacked application directory is missing'; exit 1; }
+          observed="0"
+          failed=0
+          while IFS= read -r -d '' file; do
+            # readelf exits non-zero on a non-ELF file, and pipefail would otherwise abort the loop there.
+            maximum="$(readelf --version-info "$file" 2>/dev/null \
+              | sed -n 's/.*Name: GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -V | tail -1 || true)"
+            [ -n "$maximum" ] || continue
+            if dpkg --compare-versions "$maximum" gt "$observed"; then observed="$maximum"; fi
+            if ! dpkg --compare-versions "$maximum" le "$limit"; then
+              echo "::error::$file references GLIBC_$maximum, above the $limit floor"
+              failed=1
+            fi
+          done < <(find "$root" -type f -print0)
+          echo "Observed GLIBC floor: $observed (requested maximum $limit)"
+          [ "$failed" -eq 0 ] || exit 1
+
+      - name: Package the portable tarball
+        run: |
+          set -euo pipefail
+          artifacts=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          name="deepseek-harness-$version-linux-arm64"
+          staging="$(mktemp -d)"
+          cp -al "$artifacts/linux-arm64-unpacked" "$staging/$name"
+          tar -C "$staging" -czf "$artifacts/$name-portable.tar.gz" "$name"
+          rm -rf "$staging"
+          (cd "$artifacts" && sha256sum "$name-portable.tar.gz" > "$name-portable.tar.gz.sha256")
+          ls -la "$artifacts"
+          du -h "$artifacts"/*.AppImage "$artifacts"/*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-arm64-unsigned
+          path: |
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*.AppImage
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish the GitHub Release
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          tag="desktop-linux-arm64-v$version"
+          artifacts=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
+          gh release create "$tag" --title "Desktop Linux arm64 $version" --notes "Unsigned Linux arm64 AppImage and portable tarball built from ${GITHUB_SHA}." || true
+          gh release upload "$tag" "$artifacts"/*.AppImage "$artifacts"/*-portable.tar.gz "$artifacts"/*-portable.tar.gz.sha256 --clobber

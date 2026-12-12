@@ -1,19 +1,22 @@
-# Build a Linux x64 Desktop AppImage from this tree through the upstream local
-# unsigned lane: no machine preset, no signing credentials, no update origin,
-# and the artifact lands under targets/linux-x64/unsigned-artifacts/. Run it from
-# Actions -> "Desktop Linux x64" -> Run workflow.
+# Build a Linux x64 Desktop AppImage and portable tarball from this tree through
+# the upstream local unsigned lane: no machine preset, no signing credentials, no
+# update origin. Run it from Actions -> "Desktop Linux x64" -> Run workflow.
 #
-# The packaged application carries the Linux AppImage target the release notes
-# describe; this lane only publishes the unsigned artifact for manual testing.
+# The AppImage is the released application format; the portable tarball is the
+# same unpacked tree archived with tar for hosts that extract instead of mounting.
 name: Desktop Linux x64
 
 on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Attach the built AppImage to a GitHub Release.
+        description: Attach the built AppImage and portable tarball to a GitHub Release.
         type: boolean
         default: false
+      glibc_floor:
+        description: Maximum GLIBC symbol version the bundle may reference.
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -88,24 +91,69 @@ jobs:
           done
           exit 1
 
-      # package-target.ts imports the native system package while it loads, so
-      # its JavaScript must exist before the packaging command starts.
-      - name: Build the native system package JavaScript
-        run: pnpm --dir native/system run build:ts
+      # The repository build passes --host-addon-only, which skips the Landlock
+      # launcher and the non-host flock addon. Linux confinement needs both.
+      - name: Build the static Landlock launcher and libc flock addons
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -yq musl-tools
+          pnpm --dir native/system run build:native
+          test -x native/system/packages/linux-x64/bin/landlock-run
+          test -f native/system/packages/linux-x64/bin/glibc/system.node
 
+      # Builds the repository, prepares the Electron distribution, the bundled
+      # Python and pnpm runtimes and the dsh production tree, then assembles and
+      # smokes the unpacked application before building the AppImage.
       - name: Build the unsigned Linux AppImage
         run: pnpm run package:desktop:linux:x64:local
 
-      - name: Report the artifact
+      - name: Assert the bundle glibc floor
+        if: inputs.glibc_floor != ''
         run: |
+          set -euo pipefail
+          limit="${{ inputs.glibc_floor }}"
+          root=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/linux-unpacked
+          [ -d "$root" ] || { echo '::error::the unpacked application directory is missing'; exit 1; }
+          observed="0"
+          failed=0
+          while IFS= read -r -d '' file; do
+            # readelf exits non-zero on a non-ELF file, and pipefail would otherwise abort the loop there.
+            maximum="$(readelf --version-info "$file" 2>/dev/null \
+              | sed -n 's/.*Name: GLIBC_\([0-9][0-9.]*\).*/\1/p' | sort -V | tail -1 || true)"
+            [ -n "$maximum" ] || continue
+            if dpkg --compare-versions "$maximum" gt "$observed"; then observed="$maximum"; fi
+            if ! dpkg --compare-versions "$maximum" le "$limit"; then
+              echo "::error::$file references GLIBC_$maximum, above the $limit floor"
+              failed=1
+            fi
+          done < <(find "$root" -type f -print0)
+          echo "Observed GLIBC floor: $observed (requested maximum $limit)"
+          [ "$failed" -eq 0 ] || exit 1
+
+      # The portable tarball is the same unpacked tree the AppImage wraps, archived
+      # with tar so a host can extract and run it without mounting an image.
+      - name: Package the portable tarball
+        run: |
+          set -euo pipefail
           artifacts=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts
+          version=$(node -p "require('./apps/desktop/package.json').version")
+          name="deepseek-harness-$version-linux-x64"
+          staging="$(mktemp -d)"
+          cp -al "$artifacts/linux-unpacked" "$staging/$name"
+          tar -C "$staging" -czf "$artifacts/$name-portable.tar.gz" "$name"
+          rm -rf "$staging"
+          (cd "$artifacts" && sha256sum "$name-portable.tar.gz" > "$name-portable.tar.gz.sha256")
           ls -la "$artifacts"
-          du -h "$artifacts"/*.AppImage || true
+          du -h "$artifacts"/*.AppImage "$artifacts"/*.tar.gz
 
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux-x64-unsigned
-          path: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
+          path: |
+            apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*.AppImage
+            apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*-portable.tar.gz
+            apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts/*-portable.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -117,5 +165,5 @@ jobs:
           version=$(node -p "require('./apps/desktop/package.json').version")
           tag="desktop-linux-x64-v$version"
           artifacts=apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts
-          gh release create "$tag" --title "Desktop Linux x64 $version" --notes "Unsigned Linux x64 AppImage built from ${GITHUB_SHA}." || true
-          gh release upload "$tag" "$artifacts"/*.AppImage --clobber
+          gh release create "$tag" --title "Desktop Linux x64 $version" --notes "Unsigned Linux x64 AppImage and portable tarball built from ${GITHUB_SHA}." || true
+          gh release upload "$tag" "$artifacts"/*.AppImage "$artifacts"/*-portable.tar.gz "$artifacts"/*-portable.tar.gz.sha256 --clobber

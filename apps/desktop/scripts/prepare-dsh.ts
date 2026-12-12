@@ -154,7 +154,7 @@ async function main(): Promise<void> {
         recursive: true, dereference: true,
         filter: source => desktopRuntimeFileExclusion(relative(modules, source), target, officeEngine) === undefined,
       })
-      if (targetName === 'linux-x64') {
+      if (targetName.startsWith('linux-')) {
         await downloadRuntimeNpmPackage({
           name: '@janhapke/sharp-electron', version: '0.35.4-electron.1',
           url: 'https://registry.npmjs.org/@janhapke/sharp-electron/-/sharp-electron-0.35.4-electron.1.tgz',

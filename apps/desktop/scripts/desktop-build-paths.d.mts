@@ -1,7 +1,7 @@
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
 /** Targets supported by the local packaging pipeline. */
-export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64'
+export type DesktopBuildTarget = DesktopAutoUpdateTarget | 'linux-x64' | 'linux-arm64'
 
 /** Mutable target directories plus shared download and package caches. */
 export interface DesktopTargetBuildPaths {
@@ -43,14 +43,21 @@ export function resolveDesktopBuildTarget(
 export function desktopTargetBuildPaths(target: DesktopBuildTarget, environment?: NodeJS.ProcessEnv): DesktopTargetBuildPaths
 
 /**
+ * Narrow a build target to the targets the release, upload and retention lanes serve.
+ * @param target - Supported Desktop target name.
+ * @returns Release target name.
+ */
+export function releaseTarget(target: DesktopBuildTarget): DesktopAutoUpdateTarget
+
+/**
  * Return the platform and architecture of the payload one release target prepares.
  * Windows is prepared as x64 only, so this differs from the build host on an arm64 Windows machine.
  * @param target - Supported Desktop target name.
  * @returns Platform and architecture of the prepared payload.
  */
 export function desktopTargetPlatform<T extends DesktopBuildTarget>(target: T): {
-  readonly platform: T extends 'linux-x64' ? 'linux' : T extends 'win-x64' ? 'win32' : 'darwin'
-  readonly arch: T extends 'mac-arm64' ? 'arm64' : 'x64'
+  readonly platform: T extends 'linux-x64' | 'linux-arm64' ? 'linux' : T extends 'win-x64' ? 'win32' : 'darwin'
+  readonly arch: T extends 'mac-arm64' | 'linux-arm64' ? 'arm64' : 'x64'
 }
 
 /**
