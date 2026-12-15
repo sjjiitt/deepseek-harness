@@ -103,11 +103,11 @@ jobs:
           test -f native/system/packages/linux-arm64/bin/glibc/system.node
           test -f native/system/packages/linux-arm64/bin/musl/system.node
 
-      # Builds the repository, prepares the Electron distribution, the bundled
-      # Python and pnpm runtimes and the dsh production tree, then assembles and
-      # smokes the unpacked application before building the AppImage.
-      - name: Build the unsigned Linux AppImage
-        run: pnpm run package:desktop:linux:arm64:local
+      # The portable script runs the shared AppImage packaging pipeline (prepare,
+      # assemble, smoke) and then writes the launcher-based portable directory,
+      # the desktop entry installer and the application update archive.
+      - name: Build the unsigned Linux arm64 application
+        run: pnpm run package:desktop:linux:arm64:portable
 
       # A host older than the runner can still load a binary that references only
       # older GLIBC symbols, so the bundle claims a floor instead of the runner's
@@ -136,27 +136,29 @@ jobs:
           echo "Observed GLIBC floor: $observed (requested maximum $limit)"
           [ "$failed" -eq 0 ] || exit 1
 
-      - name: Package the portable tarball
+      - name: Report the Linux arm64 artifacts
         run: |
           set -euo pipefail
           artifacts=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
-          version=$(node -p "require('./apps/desktop/package.json').version")
-          name="deepseek-harness-$version-linux-arm64"
-          staging="$(mktemp -d)"
-          cp -al "$artifacts/linux-arm64-unpacked" "$staging/$name"
-          tar -C "$staging" -czf "$artifacts/$name-portable.tar.gz" "$name"
-          rm -rf "$staging"
-          (cd "$artifacts" && sha256sum "$name-portable.tar.gz" > "$name-portable.tar.gz.sha256")
-          ls -la "$artifacts"
-          du -h "$artifacts"/*.AppImage "$artifacts"/*.tar.gz
+          ls -la "$artifacts" "$artifacts/portable"
+          du -h "$artifacts"/*.AppImage "$artifacts"/portable/*.tar.gz
 
       # Separate artifacts keep the portable tarball downloadable on its own.
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux-arm64-portable
           path: |
-            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz
-            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/*-portable.tar.gz.sha256
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/portable/deepseek-harness-*-linux-arm64.tar.gz
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/portable/deepseek-harness-*-linux-arm64.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-arm64-app-update
+          path: |
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/portable/deepseek-harness-*-linux-arm64-app.tar.gz
+            apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts/portable/deepseek-harness-*-linux-arm64-app.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -176,4 +178,4 @@ jobs:
           tag="desktop-linux-arm64-v$version"
           artifacts=apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
           gh release create "$tag" --title "Desktop Linux arm64 $version" --notes "Unsigned Linux arm64 AppImage and portable tarball built from ${GITHUB_SHA}." || true
-          gh release upload "$tag" "$artifacts"/*.AppImage "$artifacts"/*-portable.tar.gz "$artifacts"/*-portable.tar.gz.sha256 --clobber
+          gh release upload "$tag" "$artifacts"/*.AppImage "$artifacts"/portable/*.tar.gz "$artifacts"/portable/*.tar.gz.sha256 --clobber
