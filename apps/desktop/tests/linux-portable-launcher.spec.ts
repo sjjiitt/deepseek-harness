@@ -41,8 +41,8 @@ describe('Linux arm64 portable launcher', () => {
 describe('Linux arm64 application update', () => {
   it('replaces the application directories and leaves the runtime directories alone', () => {
     const installer = appUpdateInstaller()
-    expect(installer).toContain('mv "$bundle/resources/app" "$backup"')
-    expect(installer).toContain('cp -a "$here/resources/app" "$bundle/resources/app"')
+    expect(installer).toContain('mv "$bundle/resources/app.asar" "$backup"')
+    expect(installer).toContain('cp -a "$here/resources/app.asar" "$bundle/resources/app.asar"')
     expect(installer).toContain('$bundle/resources/runtime/cli')
     expect(installer).not.toMatch(/primary-runtime/u)
   })
